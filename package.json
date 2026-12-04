@@ -1,0 +1,22 @@
+{
+  "name": "karotte",
+  "version": "1.0.0",
+  "description": "Manage queues for karaoke nights",
+  "main": "index.js",
+  "scripts": {
+    "test": "mocha --require tsx/cjs \"test/**/*.spec.ts\""
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "devDependencies": {
+    "@types/chai": "^5.2.3",
+    "@types/mocha": "^10.0.10",
+    "@types/node": "^26.6.11",
+    "chai": "^6.3.0",
+    "mocha": "^11.8.0",
+    "ts-node": "^10.9.2",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2"
+  }
+}
