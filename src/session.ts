@@ -38,6 +38,8 @@ export type SessionCommand =
     | ExpressWishCommand
 
 export class SessionCommandHandler {
+    private queue: Wish[] = [];
+
     constructor(
         private readonly dependencies: SessionCommandHandler.Dependencies = {
             idGenerator: uuid,
@@ -46,7 +48,31 @@ export class SessionCommandHandler {
     ) {}
 
     handle(history: DomainEvent[] = [], command: SessionCommand): DomainEvent[] {
-        return [];
+        const sessionId = history[0]?.aggregateId || this.dependencies.idGenerator();
+        const currentTime = this.dependencies.timeSupplier();
+
+        if (command instanceof OpenSessionCommand) {
+            return [
+                new SessionOpenedEvent(
+                    this.dependencies.idGenerator(),
+                    currentTime,
+                    sessionId,
+                    command.name
+                )
+            ];
+        } else if (command instanceof ExpressWishCommand) {
+            this.queue.push(command.wish);
+            return [
+                new QueueRecomputedEvent(
+                    this.dependencies.idGenerator(),
+                    currentTime,
+                    sessionId,
+                    this.queue
+                )
+            ];
+        }
+
+        return history;
     }
 
 }

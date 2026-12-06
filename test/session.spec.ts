@@ -7,11 +7,15 @@ import {
     SessionCommandHandler,
     ExpressWishCommand, QueueRecomputedEvent
 } from '../src/session';
-import {DomainEvent} from "../src/domain";
+import {DomainEvent, Id} from "../src/domain";
+import { DummyValueSupplier} from "./dummy-value-supplier";
 
 describe('Session', () => {
     it('should create an empty queue when opened', () => {
         // GIVEN
+        const sessionId = uuid();
+        const sessionOpenedEventId = uuid();
+        const idGenerator = new DummyValueSupplier<Id>([sessionId, sessionOpenedEventId], uuid());
         const history: DomainEvent[] = [];
 
         // WHEN
@@ -19,15 +23,13 @@ describe('Session', () => {
         const command: SessionCommand = new OpenSessionCommand(name);
 
         // THEN
-        const sessionId = uuid();
-        const sessionOpenedEventId = uuid();
         const sessionOpenedEventOccurredAt = '2026-12-05T12:00:00.000Z';
-        const expectedEvent = new SessionOpenedEvent(sessionOpenedEventId, sessionOpenedEventOccurredAt, sessionId, name);
+        const expectedEvents = [ new SessionOpenedEvent(sessionOpenedEventId, sessionOpenedEventOccurredAt, sessionId, name) ];
         const sut = new SessionCommandHandler({
-            idGenerator: () => sessionOpenedEventId,
+            idGenerator: () => idGenerator.get(),
             timeSupplier: () => sessionOpenedEventOccurredAt
         });
-        expect(sut.handle(history, command)).to.deep.equal(expectedEvent);
+        expect(sut.handle(history, command)).to.deep.equal(expectedEvents);
     });
 
     it('should append a wish to the queue when it\'s empty', () => {
