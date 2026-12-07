@@ -1,0 +1,3 @@
+Tests to pass ({{test_file}}):
+{{{test_content}}}
+{{error_log}}
