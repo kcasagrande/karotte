@@ -1,0 +1,34 @@
+{
+  "model": null,
+  "stream": false,
+  "options": {
+    "temperature": 0.1
+  },
+  "messages": [
+    {
+      "role": "system",
+      "content": ""
+    },
+    {
+      "role": "user",
+      "content": ""
+    }
+  ],
+  "format": {
+    "type": "object",
+    "properties": {
+      "files": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "path": { "type": "string" },
+            "content": { "type": "string" }
+          },
+          "required": ["path", "content"]
+        }
+      }
+    },
+    "required": ["files"]
+  }
+}

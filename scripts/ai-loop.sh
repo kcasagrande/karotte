@@ -1,10 +1,114 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-BRANCH_NAME="ai/${1:?Usage: $0 <branch-name> <test-file-path>}"
-TEST_FILE="${2:?Usage: $0 <branch-name> <test-file-path>}"
-MAX_ATTEMPTS="${MAX_ATTEMPTS:-4}"
-MODEL="${OLLAMA_MODEL:-qwen2.5-coder:7b}"
+# Parameters
+# * Test file (default last modified)
+# * Ollama model (default arbitrary model)
+# * Max attempts (default arbitrary number)
+# * Context size (default arbitrary number)
+# * Timeout (default arbitrary number)
+
+# 0. Parse options
+parseOptions () {
+  log "Parsing options..."
+  OLLAMA_URL='http://localhost:11434' #FIXME Use environment variable?
+  SOURCE_BRANCH="master" #FIXME Choose an explicit source branch, or default to the current local branch.
+  DEV_BRANCH="ai/temp" #FIXME Choose an explicit development branch name, or default to one randomly generated.
+  TEST_FILE="test/session.spec.ts" #FIXME Specify a test file, or default to the last modified
+  MODEL="qwen2.5-coder:7b" #FIXME Specify a model, or default to an arbitrary one
+  MAX_ATTEMPTS=4 #FIXME Specify a maximum number of attempts, or default to an arbitrary number
+  CONTEXT_SIZE=32000 #FIXME Specify a context size, or default to an arbitrary size
+  TIMEOUT=60 #FIXME Specify a timeout in seconds, or default to an arbitrary timeout
+}
+
+log () {
+  printf "%$((2 * (${#FUNCNAME[@]} - 2)))s- %s\n" "" "${1}"
+}
+
+# 1. Create remote development branch for AI from the current one
+createDevelopmentBranch () {
+  log "Creating development branch ${DEV_BRANCH} from ${SOURCE_BRANCH}..."
+}
+
+# 2. Iterate as long as the CI fails, or up to MAX_ATTEMPTS times
+loopUntilPassingCi () {
+  log "Running code generation loop..."
+
+  for ((attempt=1; attempt <= ${MAX_ATTEMPTS}; attempt++)); do
+    iterateLoop ${attempt} && break
+  done
+}
+
+iterateLoop () {
+  log "Iteration #${1}"
+  queryAi
+  commitChanges
+  waitForCiResult
+}
+
+# 2.1.1. Build AI query context
+buildContext () {
+  log "Building context..."
+  #FIXME Create system prompt and user prompt, and inject them into a JSON payload that will be passed to Ollama in the HTTP call
+}
+
+# 2.1. Fetch AI response
+queryAi () {
+  buildContext
+  SYSTEM_PROMPT=$(cat "$(dirname $0)/system-prompt.md")
+  PAYLOAD=$(jq \
+    --raw-output \
+    --arg model "${MODEL}" \
+    --arg systemPrompt "${SYSTEM_PROMPT}" \
+    --arg userPrompt "Donne-moi un exemple de fonction en TypeScript qui additionne deux nombres." \
+    '.model = $model | .messages |= map(if .role == "system" then .content = $systemPrompt elif .role == "user" then .content = $userPrompt else . end)' \
+    "$(dirname $0)/payload.json"
+  )
+  echo "${PAYLOAD}"
+  curl \
+    --silent \
+    --fail-with-body \
+    --show-error \
+    --request POST \
+    --header 'Content-Typee: application/json' \
+    --max-time ${TIMEOUT} \
+    --data-binary "${PAYLOAD}" \
+    "${OLLAMA_URL}/api/chat"
+}
+
+# 2.2. Update remote files in a single commit
+commitChanges () {
+  log "Commiting changes..."
+}
+
+# 2.3. Wait for the CI result
+waitForCiResult () {
+  log "Waiting for CI result..."
+  return 0
+}
+
+# 3. Create a pull request when the CI pass
+createPullRequest () {
+  log "Creating pull request..."
+}
+
+# 4. Notify the user for review
+notifySuccess () {
+  log "Notifying user for success..."
+}
+
+notifyFailure () {
+  log "Notifying user for failure..."
+}
+
+trap 'notifyFailure' ERR
+
+parseOptions $1 $2
+createDevelopmentBranch
+loopUntilPassingCi
+createPullRequest
+notifySuccess
+exit 0
 
 # git checkout master
 # git fetch origin
