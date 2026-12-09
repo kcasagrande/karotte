@@ -46,25 +46,29 @@ iterateLoop () {
   waitForCiResult
 }
 
-# 2.1.1. Build AI query context
-buildContext () {
-  log "Building context..."
-  #FIXME Create system prompt and user prompt, and inject them into a JSON payload that will be passed to Ollama in the HTTP call
-}
-
 # 2.1. Fetch AI response
 queryAi () {
-  buildContext
+  log "Querying AI..."
   SYSTEM_PROMPT=$(cat "$(dirname $0)/system-prompt.md")
+  USER_PROMPT=$(mustache - "$(dirname $0)/user-prompt.md" << END
+---
+test_file: "${TEST_FILE}"
+test_content: |-
+  \`\`\`
+$(cat "${TEST_FILE}" | sed -e 's/^/  /g')
+  \`\`\`
+error_log: |-
+---
+END
+  )
   PAYLOAD=$(jq \
     --raw-output \
     --arg model "${MODEL}" \
     --arg systemPrompt "${SYSTEM_PROMPT}" \
-    --arg userPrompt "Donne-moi un exemple de fonction en TypeScript qui additionne deux nombres." \
+    --arg userPrompt "${USER_PROMPT}" \
     '.model = $model | .messages |= map(if .role == "system" then .content = $systemPrompt elif .role == "user" then .content = $userPrompt else . end)' \
     "$(dirname $0)/payload.json"
   )
-  echo "${PAYLOAD}"
   curl \
     --silent \
     --fail-with-body \
