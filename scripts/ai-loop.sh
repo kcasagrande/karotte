@@ -21,13 +21,14 @@ parseOptions () {
   TIMEOUT=60 #FIXME Specify a timeout in seconds, or default to an arbitrary timeout
 }
 
-log () {
-  printf "%$((2 * (${#FUNCNAME[@]} - 2)))s- %s\n" "" "${1}"
+obtainGlobalParameters () {
+  log "Obtaining global parameters..."
+  REPOSITORY=$(gh repo view --json nameWithOwner --jq '.nameWithOwner')
+  SOURCE_BRANCH_SHA=$(gh api "repos/${REPOSITORY}/git/ref/heads/${SOURCE_BRANCH}" --jq '.object.sha')
 }
 
-# 1. Create remote development branch for AI from the current one
-createDevelopmentBranch () {
-  log "Creating development branch ${DEV_BRANCH} from ${SOURCE_BRANCH}..."
+log () {
+  printf "%$((2 * (${#FUNCNAME[@]} - 2)))s- %s\n" "" "${1}"
 }
 
 # 2. Iterate as long as the CI fails, or up to MAX_ATTEMPTS times
@@ -41,9 +42,17 @@ loopUntilPassingCi () {
 
 iterateLoop () {
   log "Iteration #${1}"
+  resetBranch
   queryAi
   commitChanges
   waitForCiResult
+}
+
+# 2.0 Reset Git branch
+resetBranch () {
+  log "Setting development branch ${DEV_BRANCH} to ${SOURCE_BRANCH}..."
+  gh api --method DELETE "/repos/${REPOSITORY}/git/refs/heads/${DEV_BRANCH}" > /dev/null
+  gh api --method POST "/repos/${REPOSITORY}/git/refs" --raw-field "ref=refs/heads/${DEV_BRANCH}" --raw-field "sha=${SOURCE_BRANCH_SHA}" > /dev/null
 }
 
 # 2.1. Fetch AI response
@@ -108,7 +117,7 @@ notifyFailure () {
 trap 'notifyFailure' ERR
 
 parseOptions $1 $2
-createDevelopmentBranch
+obtainGlobalParameters
 loopUntilPassingCi
 createPullRequest
 notifySuccess
