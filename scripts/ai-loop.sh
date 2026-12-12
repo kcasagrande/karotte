@@ -28,7 +28,7 @@ obtainGlobalParameters () {
 }
 
 log () {
-  printf "%$((2 * (${#FUNCNAME[@]} - 2)))s- %s\n" "" "${1}"
+  printf "%$((2 * (${#FUNCNAME[@]} - 2)))s- %s\n" "" "${1}" >&2
 }
 
 # 2. Iterate as long as the CI fails, or up to MAX_ATTEMPTS times
@@ -43,8 +43,7 @@ loopUntilPassingCi () {
 iterateLoop () {
   log "Iteration #${1}"
   resetBranch
-  queryAi
-  commitChanges
+  queryAi | commitChanges
   waitForCiResult
 }
 
@@ -78,7 +77,7 @@ END
     '.model = $model | .messages |= map(if .role == "system" then .content = $systemPrompt elif .role == "user" then .content = $userPrompt else . end)' \
     "$(dirname $0)/payload.json"
   )
-  curl \
+  RESPONSE=$(curl \
     --silent \
     --fail-with-body \
     --show-error \
@@ -87,11 +86,13 @@ END
     --max-time ${TIMEOUT} \
     --data-binary "${PAYLOAD}" \
     "${OLLAMA_URL}/api/chat"
+  )
+  echo "${RESPONSE}"
 }
 
 # 2.2. Update remote files in a single commit
 commitChanges () {
-  log "Commiting changes..."
+  jq --compact-output '.message.content | fromjson | .files | map(.mode = "100644" | .type = "blob") | { base_tree: "", tree: . }'
 }
 
 # 2.3. Wait for the CI result
