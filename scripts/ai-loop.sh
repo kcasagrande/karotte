@@ -92,7 +92,9 @@ END
 
 # 2.2. Update remote files in a single commit
 commitChanges () {
-  jq --compact-output '.message.content | fromjson | .files | map(.mode = "100644" | .type = "blob") | { base_tree: "", tree: . }'
+  jq --arg baseTree "${SOURCE_BRANCH_SHA}" --compact-output '.message.content | fromjson | .files | map(.mode = "100644" | .type = "blob") | { base_tree: $baseTree, tree: . }' \
+  | gh api --method POST "repos/${REPOSITORY}/git/trees" --input - --jq '.sha' \
+  | cat
 }
 
 # 2.3. Wait for the CI result
