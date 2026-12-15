@@ -15,6 +15,7 @@ parseOptions () {
   SOURCE_BRANCH="master" #FIXME Choose an explicit source branch, or default to the current local branch.
   DEV_BRANCH="ai/temp" #FIXME Choose an explicit development branch name, or default to one randomly generated.
   TEST_FILE="test/session.spec.ts" #FIXME Specify a test file, or default to the last modified
+  COMMIT_MESSAGE="Test commit" #FIXME Pass the commit message as parameter
   MODEL="qwen2.5-coder:7b" #FIXME Specify a model, or default to an arbitrary one
   MAX_ATTEMPTS=4 #FIXME Specify a maximum number of attempts, or default to an arbitrary number
   CONTEXT_SIZE=32000 #FIXME Specify a context size, or default to an arbitrary size
@@ -92,7 +93,13 @@ END
 
 # 2.2. Update remote files in a single commit
 commitChanges () {
-  jq --compact-output '.message.content | fromjson | .files | map(.mode = "100644" | .type = "blob") | { base_tree: "", tree: . }'
+  TREE_SHA=$(jq --arg baseTree "${SOURCE_BRANCH_SHA}" --compact-output '.message.content | fromjson | .files | map(.mode = "100644" | .type = "blob") | { base_tree: $baseTree, tree: . }' \
+  | gh api --method POST "repos/${REPOSITORY}/git/trees" --input - --jq '.sha' | cat)
+  log "Tree SHA: ${TREE_SHA}"
+  COMMIT_SHA=$(jq --null-input --arg treeSha "${TREE_SHA}" --arg commitMessage "${COMMIT_MESSAGE}" --arg sourceBranchSha "${SOURCE_BRANCH_SHA}" --compact-output '{ "message": $commitMessage, "tree": $treeSha, "parents": [ $sourceBranchSha ] }' \
+  | gh api --method POST "repos/${REPOSITORY}/git/commits" --input - --jq '.sha' | cat)
+  log "Commit SHA: ${COMMIT_SHA}"
+  gh api "repos/${REPOSITORY}/git/refs/heads/${DEV_BRANCH}" --method PATCH --raw-field sha="${COMMIT_SHA}" | cat
 }
 
 # 2.3. Wait for the CI result
@@ -117,7 +124,7 @@ notifyFailure () {
 
 trap 'notifyFailure' ERR
 
-parseOptions $1 $2
+parseOptions
 obtainGlobalParameters
 loopUntilPassingCi
 createPullRequest
