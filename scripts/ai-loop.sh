@@ -51,7 +51,7 @@ iterateLoop () {
 # 2.0 Reset Git branch
 resetBranch () {
   log "Setting development branch ${DEV_BRANCH} to ${SOURCE_BRANCH}..."
-  gh api --method DELETE "/repos/${REPOSITORY}/git/refs/heads/${DEV_BRANCH}" > /dev/null
+  rollback
   gh api --method POST "/repos/${REPOSITORY}/git/refs" --raw-field "ref=refs/heads/${DEV_BRANCH}" --raw-field "sha=${SOURCE_BRANCH_SHA}" > /dev/null
 }
 
@@ -93,6 +93,7 @@ END
 
 # 2.2. Update remote files in a single commit
 commitChanges () {
+  log "Commiting changes..."
   TREE_SHA=$(jq --arg baseTree "${SOURCE_BRANCH_SHA}" --compact-output '.message.content | fromjson | .files | map(.mode = "100644" | .type = "blob") | { base_tree: $baseTree, tree: . }' \
   | gh api --method POST "repos/${REPOSITORY}/git/trees" --input - --jq '.sha' | cat)
   log "Tree SHA: ${TREE_SHA}"
@@ -105,7 +106,30 @@ commitChanges () {
 # 2.3. Wait for the CI result
 waitForCiResult () {
   log "Waiting for CI result..."
-  return 0
+  RUN_ID=""
+  for ((attempt=1; attempt <= ${MAX_ATTEMPTS}; attempt++)); do
+    RUN_ID=$(gh run list --repo "${REPOSITORY}" --branch "${DEV_BRANCH}" --commit "${COMMIT_SHA}" --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+    if [ -n "${RUN_ID}" ]; then
+      break
+    fi
+    sleep 5
+  done
+  if [ -z "${RUN_ID}" ]; then
+    rollback
+  else
+    gh run watch --repo "${REPOSITORY}" "${RUN_ID}" --exit-status || true
+    CI_RESULT=$(gh run view --repo "${REPOSITORY}" "${RUN_ID}" --json conclusion --jq '.conclusion')
+  fi
+  #FIXME Do the following in a better way
+  if [ "${CI_RESULT}" == "success" ]; then
+    return 0
+  else
+    return 1
+  fi
+}
+
+rollback () {
+  gh api --method DELETE "/repos/${REPOSITORY}/git/refs/heads/${DEV_BRANCH}" > /dev/null
 }
 
 # 3. Create a pull request when the CI pass
